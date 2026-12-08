@@ -1,5 +1,6 @@
-package com.mazur.controlecontas.lancamento;
+package com.mazur.controlecontas.lancamento.model;
 
+import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

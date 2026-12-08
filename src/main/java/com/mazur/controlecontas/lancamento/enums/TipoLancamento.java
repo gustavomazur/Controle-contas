@@ -1,4 +1,4 @@
-package com.mazur.controlecontas.lancamento;
+package com.mazur.controlecontas.lancamento.enums;
 
 public enum TipoLancamento {
     RECEITA,

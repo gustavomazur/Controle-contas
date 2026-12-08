@@ -15,6 +15,7 @@
 
        O mesmo `.env` é lido pelo Docker Compose e pela API (`spring.config.import`).
        Ele está no `.gitignore`, então não vai pro repositório.
+
     2. Subir o Postgres (Docker):
        ```bash
        docker compose up -d

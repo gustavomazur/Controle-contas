@@ -1,5 +1,6 @@
-package com.mazur.controlecontas.lancamento;
+package com.mazur.controlecontas.lancamento.dto;
 
+import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
