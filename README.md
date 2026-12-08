@@ -10,10 +10,11 @@ Usei IA como apoio para acelerar o desenvolvimento.
 - Todas as decisões finais do projeto foram minhas.
 
 - Pra rodar API
-    1. Criar o arquivo `.env` a partir do exemplo (já vem com valores de exemplo; troque pelo menos as senhas):
-       ```bash
-       cp .env.example .env
-       ```
+  
+1. Criar o arquivo `.env` a partir do exemplo (já vem com valores de exemplo; troque pelo menos as senhas):
+   ``bash
+   cp .env.example .env
+   ```
        | Variável                   | Para que serve                     |
        |----------------------------|------------------------------------|
        | `POSTGRES_USER`            | usuário do banco                   |
@@ -25,11 +26,11 @@ Usei IA como apoio para acelerar o desenvolvimento.
        O mesmo `.env` é lido pelo Docker Compose e pela API (`spring.config.import`).
        Ele está no `.gitignore`, então não vai pro repositório.
 
-    2. Subir o Postgres (Docker):
-       ```bash
-       docker compose up -d
-       ```
-    3. Subir a API:
-       ```bash
-       ./mvnw spring-boot:run
-       ```
+2. Subir o Postgres (Docker):
+  ```bash
+  docker compose up -d
+   ```
+3. Subir a API:
+  ```bash
+  ./mvnw spring-boot:run
+   ```
