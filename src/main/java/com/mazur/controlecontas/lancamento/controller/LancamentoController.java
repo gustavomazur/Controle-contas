@@ -1,5 +1,8 @@
-package com.mazur.controlecontas.lancamento;
+package com.mazur.controlecontas.lancamento.controller;
 
+import com.mazur.controlecontas.lancamento.dto.LancamentoRequest;
+import com.mazur.controlecontas.lancamento.dto.LancamentoResponse;
+import com.mazur.controlecontas.lancamento.service.LancamentoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +20,6 @@ import java.net.URI;
 public class LancamentoController {
 
     private final LancamentoService lancamentoService;
-
 
     @PostMapping
     public ResponseEntity<LancamentoResponse> criar(@Valid @RequestBody LancamentoRequest request) {
