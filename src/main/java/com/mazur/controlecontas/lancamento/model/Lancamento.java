@@ -34,9 +34,12 @@ public class Lancamento {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TipoLancamento tipo;
-    private LocalDate dataVencimento;
+    private LocalDate dataVencimento; //x
+    //diaPagamento
+    //quantarParcelas
+    //Enum = parcelado, avulso, fixo
     @Column(nullable = false)
-    private boolean pago;
+    private boolean pago; //pago
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime criadoEm;
