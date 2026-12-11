@@ -7,6 +7,7 @@
 - [ ] Breaking change
 - [ ] Docs
 - [ ] Refactor
+- [ ] Test
 
 ## Como testei
 <!-- Ex.: requests no Insomnia, casos de sucesso e de erro -->
