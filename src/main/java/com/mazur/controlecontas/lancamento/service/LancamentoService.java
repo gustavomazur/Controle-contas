@@ -16,7 +16,7 @@ public class LancamentoService {
     private final LancamentoMapper lancamentoMapper;
 
     public LancamentoResponse criar(LancamentoRequest lancamentoRequest) {
-        Lancamento salvo = lancamentoRepository.save(lancamentoMapper.toEntity(lancamentoRequest));
-        return lancamentoMapper.toResponse(salvo);
+        Lancamento salvo = lancamentoRepository.save(lancamentoMapper.paraEntidade(lancamentoRequest));
+        return lancamentoMapper.paraResponse(salvo);
     }
 }

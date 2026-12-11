@@ -12,7 +12,7 @@ public interface LancamentoMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "pago", ignore = true)
     @Mapping(target = "criadoEm", ignore = true)
-    Lancamento toEntity(LancamentoRequest request);
+    Lancamento paraEntidade(LancamentoRequest request);
 
-    LancamentoResponse toResponse(Lancamento lancamento);
+    LancamentoResponse paraResponse(Lancamento lancamento);
 }
