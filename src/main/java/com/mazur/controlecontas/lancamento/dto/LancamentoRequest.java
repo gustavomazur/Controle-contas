@@ -1,5 +1,6 @@
 package com.mazur.controlecontas.lancamento.dto;
 
+import com.mazur.controlecontas.lancamento.enums.Recorrencia;
 import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 import jakarta.validation.constraints.*;
 
@@ -15,8 +16,9 @@ public record LancamentoRequest(
         BigDecimal valor,
         @NotNull(message = "Tipo é obrigatório")
         TipoLancamento tipo,
-        LocalDate dataVencimento
-
-
-) {
+        Integer numeroParcelas,
+        @NotNull(message = "recorrencia é obrigatório")
+        Recorrencia recorrencia,
+        @NotNull(message = "A data de pagamento é obrigatório")
+        LocalDate dataPagamento) {
 }

@@ -1,0 +1,205 @@
+package com.mazur.controlecontas.lancamento.controller;
+
+import com.mazur.controlecontas.exception.RegraNegocioException;
+import com.mazur.controlecontas.fixture.LancamentoFixture;
+import com.mazur.controlecontas.lancamento.service.LancamentoService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(LancamentoController.class)
+class LancamentoControllerTest {
+
+    private static final String URL = "/lancamentos";
+
+    private static final String JSON_VALIDO = """
+            {
+              "descricao": "seguro do carro",
+              "valor": 137.00,
+              "tipo": "DESPESA",
+              "recorrencia": "PARCELADA",
+              "numeroParcelas": 2,
+              "dataPagamento": "2026-12-15"
+            }
+            """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private LancamentoService lancamentoService;
+
+    @Test
+    @DisplayName("Deve retornar 201 com Location ao criar lançamento válido")
+    void deveRetornar201AoCriarLancamento() throws Exception {
+        when(lancamentoService.criar(any())).thenReturn(LancamentoFixture.lancamentoResponse());
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "http://localhost/lancamentos/1"))
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.numeroParcelas").value(2));
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 com a mensagem da regra de negócio violada")
+    void deveRetornar400QuandoRegraNegocioForViolada() throws Exception {
+        String mensagem = "Lançamento com recorrência FIXA não pode ter número de parcelas. "
+                + "Remova o campo numeroParcelas ou altere a recorrência para PARCELADA.";
+        when(lancamentoService.criar(any())).thenThrow(new RegraNegocioException(mensagem));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.mensagem").value(mensagem))
+                .andExpect(jsonPath("$.erros", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 listando os campos inválidos do request")
+    void deveRetornar400ComErrosDosCamposQuandoRequestForInvalido() throws Exception {
+        String jsonInvalido = """
+                {
+                  "descricao": "",
+                  "tipo": "DESPESA",
+                  "recorrencia": "AVULSA",
+                  "dataPagamento": "2026-12-15"
+                }
+                """;
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(jsonInvalido))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.mensagem").value("Existem campos inválidos na requisição"))
+                .andExpect(jsonPath("$.erros[*].campo", hasItem("descricao")))
+                .andExpect(jsonPath("$.erros[*].campo", hasItem("valor")))
+                .andExpect(jsonPath("$.erros[*].mensagem", hasItem("Valor é obrigatório")));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 explicando quando o JSON estiver mal formado")
+    void deveRetornar400QuandoJsonEstiverMalFormado() throws Exception {
+        String jsonMalFormado = """
+                {
+                  "descricao": "seguro do carro",
+                  "valor": 137.00,
+                """;
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(jsonMalFormado))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.mensagem").value(
+                        "JSON mal formado. Verifique vírgulas, aspas e chaves no corpo da requisição."))
+                .andExpect(jsonPath("$.erros", hasSize(0)));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 quando o valor for negativo")
+    void deveRetornar400QuandoValorForNegativo() throws Exception {
+        String json = jsonCom("\"seguro do carro\"", "-10.00", "DESPESA", "AVULSA");
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[0].campo").value("valor"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value("Valor deve ser maior que zero"));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 quando a descrição não for enviada")
+    void deveRetornar400QuandoDescricaoNaoForEnviada() throws Exception {
+        String json = jsonCom("null", "137.00", "DESPESA", "AVULSA");
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[0].campo").value("descricao"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value("Descrição é obrigatória"));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 listando os valores aceitos quando o tipo for inválido")
+    void deveRetornar400QuandoTipoForInvalido() throws Exception {
+        String json = jsonCom("\"seguro do carro\"", "137.00", "TRANSFERENCIA", "AVULSA");
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Existem campos inválidos na requisição"))
+                .andExpect(jsonPath("$.erros[0].campo").value("tipo"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value(
+                        "Valor 'TRANSFERENCIA' inválido. Valores aceitos: RECEITA, DESPESA"));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 listando os valores aceitos quando a recorrência for inválida")
+    void deveRetornar400QuandoRecorrenciaForInvalida() throws Exception {
+        String json = jsonCom("\"seguro do carro\"", "137.00", "DESPESA", "MENSAL");
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Existem campos inválidos na requisição"))
+                .andExpect(jsonPath("$.erros[0].campo").value("recorrencia"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value(
+                        "Valor 'MENSAL' inválido. Valores aceitos: AVULSA, FIXA, PARCELADA"));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 mostrando o formato correto quando a data estiver em formato inválido")
+    void deveRetornar400QuandoDataPagamentoEstiverEmFormatoInvalido() throws Exception {
+        String json = """
+                {
+                  "descricao": "seguro do carro",
+                  "valor": 137.00,
+                  "tipo": "DESPESA",
+                  "recorrencia": "AVULSA",
+                  "dataPagamento": "15/12/2026"
+                }
+                """;
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Existem campos inválidos na requisição"))
+                .andExpect(jsonPath("$.erros[0].campo").value("dataPagamento"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value(
+                        "Valor '15/12/2026' inválido. Use o formato AAAA-MM-DD (ex.: 2026-12-15)"));
+
+        verify(lancamentoService, never()).criar(any());
+    }
+
+    private static String jsonCom(String descricao, String valor, String tipo, String recorrencia) {
+        return """
+                {
+                  "descricao": %s,
+                  "valor": %s,
+                  "tipo": "%s",
+                  "recorrencia": "%s",
+                  "dataPagamento": "2026-12-15"
+                }
+                """.formatted(descricao, valor, tipo, recorrencia);
+    }
+}
