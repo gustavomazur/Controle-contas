@@ -30,6 +30,32 @@ public class LancamentoFixture {
         return new Lancamento();
     }
 
+    public static Lancamento lancamentoCom(Long id, TipoLancamento tipo, String valor, Recorrencia recorrencia,
+                                           Integer numeroParcelas, LocalDate dataPagamento, LocalDateTime criadoEm) {
+        return Lancamento.builder()
+                .id(id)
+                .descricao("lançamento " + id)
+                .valor(new BigDecimal(valor))
+                .tipo(tipo)
+                .recorrencia(recorrencia)
+                .numeroParcelas(numeroParcelas)
+                .dataPagamento(dataPagamento)
+                .criadoEm(criadoEm)
+                .build();
+    }
+
+    public static LancamentoResponse responseDe(Lancamento lancamento) {
+        return new LancamentoResponse(
+                lancamento.getId(),
+                lancamento.getDescricao(),
+                lancamento.getValor(),
+                lancamento.getTipo(),
+                lancamento.getCriadoEm(),
+                lancamento.getRecorrencia(),
+                lancamento.getNumeroParcelas(),
+                lancamento.getDataPagamento());
+    }
+
     public static LancamentoResponse lancamentoResponse() {
         return new LancamentoResponse(
                 1L,
