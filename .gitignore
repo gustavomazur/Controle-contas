@@ -34,3 +34,6 @@ build/
 
 ### Variáveis de ambiente ###
 .env
+
+### Claude Code ###
+CLAUDE.md

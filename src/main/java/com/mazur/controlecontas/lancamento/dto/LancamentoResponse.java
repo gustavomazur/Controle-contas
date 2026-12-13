@@ -1,5 +1,6 @@
 package com.mazur.controlecontas.lancamento.dto;
 
+import com.mazur.controlecontas.lancamento.enums.Recorrencia;
 import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 
 import java.math.BigDecimal;
@@ -11,8 +12,8 @@ public record LancamentoResponse(
         String descricao,
         BigDecimal valor,
         TipoLancamento tipo,
-        LocalDate dataVencimento,
-        boolean pago,
-        LocalDateTime criadoEm
-) {
+        LocalDateTime criadoEm,
+        Recorrencia recorrencia,
+        Integer numeroParcelas,
+        LocalDate dataPagamento) {
 }

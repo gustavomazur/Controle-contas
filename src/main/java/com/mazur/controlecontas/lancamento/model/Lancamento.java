@@ -1,10 +1,9 @@
 package com.mazur.controlecontas.lancamento.model;
 
+import com.mazur.controlecontas.lancamento.enums.Recorrencia;
 import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
@@ -34,15 +33,17 @@ public class Lancamento {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TipoLancamento tipo;
-    private LocalDate dataVencimento; //x
-    //diaPagamento
-    //quantarParcelas
-    //Enum = parcelado, avulso, fixo
-    @Column(nullable = false)
-    private boolean pago; //pago
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime criadoEm;
-
+    @Max(24)
+    @Min(1)
+    private Integer numeroParcelas;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Recorrencia recorrencia;
+    @NotNull(message = "A data de pagamento é obrigatória")
+    @Column(nullable = false)
+    private LocalDate dataPagamento;
 
 }

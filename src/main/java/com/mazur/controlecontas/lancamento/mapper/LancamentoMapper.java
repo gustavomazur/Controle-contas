@@ -10,7 +10,6 @@ import org.mapstruct.Mapping;
 public interface LancamentoMapper {
 
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "pago", ignore = true)
     @Mapping(target = "criadoEm", ignore = true)
     Lancamento paraEntidade(LancamentoRequest request);
 
