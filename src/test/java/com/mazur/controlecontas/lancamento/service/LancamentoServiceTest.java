@@ -2,9 +2,12 @@ package com.mazur.controlecontas.lancamento.service;
 
 import com.mazur.controlecontas.exception.RegraNegocioException;
 import com.mazur.controlecontas.fixture.LancamentoFixture;
+import com.mazur.controlecontas.lancamento.dto.ConsultaMensal;
 import com.mazur.controlecontas.lancamento.dto.LancamentoRequest;
 import com.mazur.controlecontas.lancamento.dto.LancamentoResponse;
+import com.mazur.controlecontas.lancamento.dto.ResumoMensalResponse;
 import com.mazur.controlecontas.lancamento.enums.Recorrencia;
+import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 import com.mazur.controlecontas.lancamento.mapper.LancamentoMapper;
 import com.mazur.controlecontas.lancamento.model.Lancamento;
 import com.mazur.controlecontas.lancamento.repository.LancamentoRepository;
@@ -18,6 +21,17 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.List;
+
+import static com.mazur.controlecontas.lancamento.enums.Recorrencia.AVULSA;
+import static com.mazur.controlecontas.lancamento.enums.Recorrencia.FIXA;
+import static com.mazur.controlecontas.lancamento.enums.Recorrencia.PARCELADA;
+import static com.mazur.controlecontas.lancamento.enums.TipoLancamento.DESPESA;
+import static com.mazur.controlecontas.lancamento.enums.TipoLancamento.RECEITA;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -118,5 +132,132 @@ class LancamentoServiceTest {
                         + "Remova o campo numeroParcelas ou altere a recorrência para PARCELADA.",
                 excecao.getMessage());
         verify(lancamentoRepository, never()).save(any());
+    }
+
+    private static final YearMonth FEVEREIRO_2026 = YearMonth.of(2026, 2);
+
+    /**
+     * Cenário de fevereiro/2026:
+     * - Receitas no mês: 1 (AVULSA fev, 1000) e 2 (FIXA desde jan, 500) = 1500
+     * - Receita fora do mês: 3 (AVULSA jan)
+     * - Despesas no mês: 4 (PARCELADA 3x desde dez, 137) e 6 (FIXA desde fev, 80) = 217
+     * - Despesa fora do mês: 5 (PARCELADA 2x desde dez: dez e jan)
+     */
+    private static List<Lancamento> lancamentosAteFevereiro() {
+        return List.of(
+                LancamentoFixture.lancamentoCom(1L, RECEITA, "1000.00", AVULSA, null,
+                        LocalDate.of(2026, 2, 5), LocalDateTime.of(2026, 2, 1, 10, 0)),
+                LancamentoFixture.lancamentoCom(2L, RECEITA, "500.00", FIXA, null,
+                        LocalDate.of(2026, 1, 10), LocalDateTime.of(2026, 1, 5, 8, 0)),
+                LancamentoFixture.lancamentoCom(3L, RECEITA, "300.00", AVULSA, null,
+                        LocalDate.of(2026, 1, 20), LocalDateTime.of(2026, 1, 2, 9, 0)),
+                LancamentoFixture.lancamentoCom(4L, DESPESA, "137.00", PARCELADA, 3,
+                        LocalDate.of(2025, 12, 15), LocalDateTime.of(2025, 12, 1, 9, 0)),
+                LancamentoFixture.lancamentoCom(5L, DESPESA, "200.00", PARCELADA, 2,
+                        LocalDate.of(2025, 12, 1), LocalDateTime.of(2025, 11, 30, 9, 0)),
+                LancamentoFixture.lancamentoCom(6L, DESPESA, "80.00", FIXA, null,
+                        LocalDate.of(2026, 2, 10), LocalDateTime.of(2026, 2, 3, 18, 30)));
+    }
+
+    private void repositorioRetorna(List<Lancamento> lancamentos) {
+        when(lancamentoRepository.findByDataPagamentoLessThanEqual(FEVEREIRO_2026.atEndOfMonth()))
+                .thenReturn(lancamentos);
+    }
+
+    private void mapperConverteComFixture() {
+        when(lancamentoMapper.paraResponse(any(Lancamento.class)))
+                .thenAnswer(chamada -> LancamentoFixture.responseDe(chamada.getArgument(0)));
+    }
+
+    private static List<Long> idsDe(ResumoMensalResponse resumo) {
+        return resumo.lancamentos().conteudo().stream().map(LancamentoResponse::id).toList();
+    }
+
+    @Test
+    @DisplayName("Deve listar só os lançamentos do tipo filtrado que ocorrem no mês")
+    void deveListarSomenteLancamentosDoTipoQueOcorremNoMes() {
+        repositorioRetorna(lancamentosAteFevereiro());
+        mapperConverteComFixture();
+
+        ResumoMensalResponse resumo = lancamentoService.listarPorMes(
+                new ConsultaMensal(DESPESA, FEVEREIRO_2026, 0, 10));
+
+        assertEquals(List.of(6L, 4L), idsDe(resumo));
+        assertEquals(DESPESA, resumo.tipo());
+        assertEquals(2, resumo.mes());
+        assertEquals(2026, resumo.ano());
+    }
+
+    @Test
+    @DisplayName("Deve calcular total de receita e de despesa do mês, independente do tipo filtrado")
+    void deveCalcularTotaisDoMesComReceitasEDespesas() {
+        repositorioRetorna(lancamentosAteFevereiro());
+        mapperConverteComFixture();
+
+        ResumoMensalResponse resumo = lancamentoService.listarPorMes(
+                new ConsultaMensal(RECEITA, FEVEREIRO_2026, 0, 10));
+
+        assertEquals(0, new BigDecimal("1500.00").compareTo(resumo.totalReceita()));
+        assertEquals(0, new BigDecimal("217.00").compareTo(resumo.totalDespesa()));
+    }
+
+    @Test
+    @DisplayName("Deve ordenar pela data e hora de criação, do mais novo para o mais velho")
+    void deveOrdenarDoMaisNovoParaOMaisVelho() {
+        repositorioRetorna(List.of(
+                LancamentoFixture.lancamentoCom(1L, RECEITA, "10.00", AVULSA, null,
+                        LocalDate.of(2026, 2, 1), LocalDateTime.of(2026, 2, 1, 8, 0)),
+                LancamentoFixture.lancamentoCom(2L, RECEITA, "10.00", AVULSA, null,
+                        LocalDate.of(2026, 2, 1), LocalDateTime.of(2026, 2, 1, 20, 0)),
+                LancamentoFixture.lancamentoCom(3L, RECEITA, "10.00", AVULSA, null,
+                        LocalDate.of(2026, 2, 1), LocalDateTime.of(2026, 1, 31, 23, 59))));
+        mapperConverteComFixture();
+
+        ResumoMensalResponse resumo = lancamentoService.listarPorMes(
+                new ConsultaMensal(RECEITA, FEVEREIRO_2026, 0, 10));
+
+        assertEquals(List.of(2L, 1L, 3L), idsDe(resumo));
+    }
+
+    @Test
+    @DisplayName("Deve paginar a lista e informar o total de elementos e de páginas")
+    void devePaginarALista() {
+        repositorioRetorna(lancamentosAteFevereiro());
+        mapperConverteComFixture();
+
+        ResumoMensalResponse resumo = lancamentoService.listarPorMes(
+                new ConsultaMensal(RECEITA, FEVEREIRO_2026, 1, 1));
+
+        assertEquals(List.of(2L), idsDe(resumo));
+        assertEquals(1, resumo.lancamentos().pagina());
+        assertEquals(1, resumo.lancamentos().tamanho());
+        assertEquals(2, resumo.lancamentos().totalElementos());
+        assertEquals(2, resumo.lancamentos().totalPaginas());
+    }
+
+    @Test
+    @DisplayName("Deve retornar lista vazia quando a página pedida não existir")
+    void deveRetornarListaVaziaQuandoPaginaNaoExistir() {
+        repositorioRetorna(lancamentosAteFevereiro());
+
+        ResumoMensalResponse resumo = lancamentoService.listarPorMes(
+                new ConsultaMensal(RECEITA, FEVEREIRO_2026, 5, 10));
+
+        assertTrue(resumo.lancamentos().conteudo().isEmpty());
+        assertEquals(2, resumo.lancamentos().totalElementos());
+    }
+
+    @Test
+    @DisplayName("Deve retornar totais zerados e lista vazia quando não houver lançamentos no mês")
+    void deveRetornarTotaisZeradosQuandoNaoHouverLancamentos() {
+        repositorioRetorna(List.of());
+
+        ResumoMensalResponse resumo = lancamentoService.listarPorMes(
+                new ConsultaMensal(DESPESA, FEVEREIRO_2026, 0, 10));
+
+        assertEquals(0, BigDecimal.ZERO.compareTo(resumo.totalReceita()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(resumo.totalDespesa()));
+        assertTrue(resumo.lancamentos().conteudo().isEmpty());
+        assertEquals(0, resumo.lancamentos().totalPaginas());
     }
 }

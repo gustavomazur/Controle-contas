@@ -2,14 +2,27 @@ package com.mazur.controlecontas.lancamento.controller;
 
 import com.mazur.controlecontas.exception.RegraNegocioException;
 import com.mazur.controlecontas.fixture.LancamentoFixture;
+import com.mazur.controlecontas.lancamento.dto.ConsultaMensal;
+import com.mazur.controlecontas.lancamento.dto.PaginaResponse;
+import com.mazur.controlecontas.lancamento.dto.ResumoMensalResponse;
+import com.mazur.controlecontas.lancamento.enums.TipoLancamento;
 import com.mazur.controlecontas.lancamento.service.LancamentoService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -17,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -189,6 +203,100 @@ class LancamentoControllerTest {
                         "Valor '15/12/2026' inválido. Use o formato AAAA-MM-DD (ex.: 2026-12-15)"));
 
         verify(lancamentoService, never()).criar(any());
+    }
+
+    private static ResumoMensalResponse resumoDeFevereiro(int pagina, int tamanho) {
+        return new ResumoMensalResponse(2, 2026, TipoLancamento.RECEITA,
+                new BigDecimal("1500.00"), new BigDecimal("217.00"),
+                new PaginaResponse<>(List.of(LancamentoFixture.lancamentoResponse()), pagina, tamanho, 1, 1));
+    }
+
+    @Test
+    @DisplayName("Deve listar lançamentos do mês com totais, usando página 0 e tamanho 10 por padrão")
+    void deveListarLancamentosDoMesComPaginacaoPadrao() throws Exception {
+        ConsultaMensal consultaEsperada = new ConsultaMensal(TipoLancamento.RECEITA, YearMonth.of(2026, 2), 0, 10);
+        when(lancamentoService.listarPorMes(consultaEsperada)).thenReturn(resumoDeFevereiro(0, 10));
+
+        mockMvc.perform(get(URL).param("tipo", "RECEITA").param("mes", "2").param("ano", "2026"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mes").value(2))
+                .andExpect(jsonPath("$.ano").value(2026))
+                .andExpect(jsonPath("$.tipo").value("RECEITA"))
+                .andExpect(jsonPath("$.totalReceita").value(1500.00))
+                .andExpect(jsonPath("$.totalDespesa").value(217.00))
+                .andExpect(jsonPath("$.lancamentos.conteudo", hasSize(1)))
+                .andExpect(jsonPath("$.lancamentos.pagina").value(0))
+                .andExpect(jsonPath("$.lancamentos.tamanho").value(10))
+                .andExpect(jsonPath("$.lancamentos.totalElementos").value(1))
+                .andExpect(jsonPath("$.lancamentos.totalPaginas").value(1));
+    }
+
+    @Test
+    @DisplayName("Deve repassar página e tamanho informados para o service")
+    void deveRepassarPaginaETamanhoInformados() throws Exception {
+        ConsultaMensal consultaEsperada = new ConsultaMensal(TipoLancamento.DESPESA, YearMonth.of(2026, 12), 2, 5);
+        when(lancamentoService.listarPorMes(consultaEsperada)).thenReturn(resumoDeFevereiro(2, 5));
+
+        mockMvc.perform(get(URL).param("tipo", "DESPESA").param("mes", "12").param("ano", "2026")
+                        .param("pagina", "2").param("tamanho", "5"))
+                .andExpect(status().isOk());
+
+        verify(lancamentoService).listarPorMes(consultaEsperada);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tipo", "mes", "ano"})
+    @DisplayName("Deve retornar 400 quando um parâmetro obrigatório não for enviado")
+    void deveRetornar400QuandoParametroObrigatorioNaoForEnviado(String parametroAusente) throws Exception {
+        Map<String, String> parametros = new HashMap<>(Map.of("tipo", "RECEITA", "mes", "2", "ano", "2026"));
+        parametros.remove(parametroAusente);
+        var requisicao = get(URL);
+        parametros.forEach(requisicao::param);
+
+        mockMvc.perform(requisicao)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Existem campos inválidos na requisição"))
+                .andExpect(jsonPath("$.erros[0].campo").value(parametroAusente))
+                .andExpect(jsonPath("$.erros[0].mensagem").value("Parâmetro obrigatório não informado"));
+
+        verify(lancamentoService, never()).listarPorMes(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar 400 listando os valores aceitos quando o tipo da consulta for inválido")
+    void deveRetornar400QuandoTipoDaConsultaForInvalido() throws Exception {
+        mockMvc.perform(get(URL).param("tipo", "TRANSFERENCIA").param("mes", "2").param("ano", "2026"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[0].campo").value("tipo"))
+                .andExpect(jsonPath("$.erros[0].mensagem").value(
+                        "Valor 'TRANSFERENCIA' inválido. Valores aceitos: RECEITA, DESPESA"));
+
+        verify(lancamentoService, never()).listarPorMes(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "mes, 0, Mês deve ser entre 1 e 12",
+            "mes, 13, Mês deve ser entre 1 e 12",
+            "pagina, -1, Página não pode ser negativa",
+            "tamanho, 0, Tamanho da página deve ser entre 1 e 50",
+            "tamanho, 51, Tamanho da página deve ser entre 1 e 50"
+    })
+    @DisplayName("Deve retornar 400 quando mês, página ou tamanho estiverem fora do limite")
+    void deveRetornar400QuandoParametroEstiverForaDoLimite(String parametro, String valor, String mensagem)
+            throws Exception {
+        Map<String, String> parametros = new HashMap<>(Map.of("tipo", "RECEITA", "mes", "2", "ano", "2026"));
+        parametros.put(parametro, valor);
+        var requisicao = get(URL);
+        parametros.forEach(requisicao::param);
+
+        mockMvc.perform(requisicao)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Existem campos inválidos na requisição"))
+                .andExpect(jsonPath("$.erros[0].campo").value(parametro))
+                .andExpect(jsonPath("$.erros[0].mensagem").value(mensagem));
+
+        verify(lancamentoService, never()).listarPorMes(any());
     }
 
     private static String jsonCom(String descricao, String valor, String tipo, String recorrencia) {

@@ -10,6 +10,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 
 @Entity
 @Table(name = "lancamento")
@@ -46,4 +47,7 @@ public class Lancamento {
     @Column(nullable = false)
     private LocalDate dataPagamento;
 
+    public boolean ocorreNoMes(YearMonth mes) {
+        return recorrencia.ocorreNoMes(dataPagamento, numeroParcelas, mes);
+    }
 }
